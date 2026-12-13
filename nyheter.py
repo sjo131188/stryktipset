@@ -10,6 +10,7 @@ Folkets streck är från spelstopp (lördag 15:59).
 Kräver data/stryktipset_kopplad.csv (analys.py) och data/svs/ (hamta_stryktipset.py).  Kör: python nyheter.py
 """
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -20,16 +21,20 @@ DATA = Path(__file__).parent / "data"
 
 
 def startodds(omg: int, match: int, cache: dict = {}) -> list[float]:
+    """Startodds 1/X/2 och 1 om startelvan (~1 h före avspark) var känd vid spelstopp, annars 0."""
     if omg not in cache:
         d = json.loads((DATA / "svs" / f"{omg}.json").read_text())
-        cache[omg] = {e["eventNumber"]: e.get("startOdds") or {} for e in d["drawEvents"]}
-    s = cache[omg].get(match, {})
-    return [float(s[k].replace(",", ".")) if s.get(k) else np.nan for k in ["one", "x", "two"]]
+        stopp = datetime.fromisoformat(d["regCloseTime"])
+        cache[omg] = {e["eventNumber"]: (e.get("startOdds") or {},
+                      datetime.fromisoformat(e["match"]["matchStart"]) <= stopp + timedelta(hours=1))
+                      for e in d["drawEvents"]}
+    s, elva = cache[omg].get(match, ({}, False))
+    return [float(s[k].replace(",", ".")) if s.get(k) else np.nan for k in ["one", "x", "two"]] + [float(elva)]
 
 
 def main() -> None:
     m = pd.read_csv(DATA / "stryktipset_kopplad.csv", low_memory=False).dropna(subset=["FTR"])
-    m[["s1", "sX", "s2"]] = np.array([startodds(o, k) for o, k in zip(m.Omgång, m.Match)])
+    m[["s1", "sX", "s2", "elva_före_stopp"]] = np.array([startodds(o, k) for o, k in zip(m.Omgång, m.Match)])
     m = m.dropna(subset=["s1", "AvgCH"]).reset_index(drop=True)
 
     def norm(kol):
@@ -61,6 +66,12 @@ def main() -> None:
     mom = sm.OLS(sen, sm.add_constant(tidig)).fit(cov_type="cluster", cov_kwds={"groups": grupper})
     print(f"Folket följer tidiga nyheter (mån -> fre) till {fas.params[1]:.0%}, "
           f"sena (fre -> avspark, t.ex. startelvor) till {fas.params[2]:.0%}")
+    elva = np.repeat(m.elva_före_stopp.values, 3) == 1
+    for namn, i in [("startelvan känd före spelstopp", elva), ("startelvan efter spelstopp", ~elva)]:
+        f = sm.OLS((folk - start)[i], sm.add_constant(np.column_stack([tidig[i], sen[i]]))).fit()
+        r = sm.OLS((y - folk)[i], sm.add_constant(sen[i])).fit(cov_type="cluster", cov_kwds={"groups": grupper[i]})
+        print(f"  {namn:32} {i.sum() // 3:>5} matcher: folket följer sen rörelse {f.params[2]:.0%}, "
+              f"utfall minus folket per sen rörelse {r.params[1]:.2f} (p = {r.pvalues[1]:.3f})")
     print(f"Momentum: {mom.params[1]:.0%} av den tidiga rörelsen fortsätter efter fredag (p = {mom.pvalues[1]:.3f})")
 
     print("\nPer säsong (log-loss, lägre = bättre; nyhetsvinst = start minus stängning):")
