@@ -9,4 +9,4 @@ pip install -r requirements.txt
 python analys.py
 ```
 
-Valfritt: lägg Stryktipsrader i `data/stryktipset.csv` (`Date,HomeTeam,AwayTeam,folk1,folkX,folk2`) för att jämföra oddsens sannolikhet med folkets streck.
+Folkets streck: `python hamta_stryktipset.py` hämtar alla Stryktipsomgångar sedan 2019 från Svenska Spels öppna API till `data/stryktipset.csv` (`Date,HomeTeam,AwayTeam,folk1,folkX,folk2,Omgång,SvSLiga`). Kör den före `analys.py` för att jämföra oddsens sannolikhet med folkets streck.

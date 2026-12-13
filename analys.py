@@ -13,7 +13,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 
 LIGOR = ["E0", "E1", "E2", "E3"]  # Premier League, Championship, League One, League Two
-SÄSONGER = ["1920", "2021", "2122", "2223", "2324", "2425", "2526"]
+SÄSONGER = ["1920", "2021", "2122", "2223", "2324", "2425", "2526", "2627"]
 FORM_N = 5
 DATA = Path(__file__).parent / "data"
 
