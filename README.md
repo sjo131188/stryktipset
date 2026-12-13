@@ -16,3 +16,5 @@ Edge: `python backtest.py` räknar förväntat värde per rad från Svenska Spel
 Nästa omgång: `python nasta_rad.py --budget 100 --bankrulle 10000` föreslår värderader (sparas i `data/nasta_rader.txt`) och visar insats enligt Kelly. Kör nära spelstopp, eftersom folkets streck ändras under veckan.
 
 Faktorer: `python faktorer.py` skattar en logistisk regression per tecken med folkets streck som utgångspunkt. Koefficienterna visar vilka parametrar folket felbedömer, och ett test på senare säsonger visar om de hjälper mot oddsen.
+
+Nyheter: `python nyheter.py` använder oddsrörelsen under veckan (startodds till stängningsodds) som mått på skador och andra nyheter, och visar om folket tar in dem.

@@ -49,9 +49,12 @@ def main() -> None:
 
     d = omgång(a.omgang) if a.omgang else öppen_omgång(int(u.Omgång.max()) + 1)
     ev = sorted(d["drawEvents"], key=lambda e: e["eventNumber"])
-    if any(not (e.get("startOdds") or {}).get("one") or not e.get("svenskaFolket") for e in ev):
-        raise SystemExit("Startodds eller folkets streck saknas ännu för någon match.")
-    inv = np.array([[1 / float(e["startOdds"][k].replace(",", ".")) for k in ["one", "x", "two"]] for e in ev])
+    # Senaste odds tar in veckans nyheter (skador m.m., se nyheter.py); startodds som reserv
+    källa = [e if (e.get("odds") or {}).get("one") else None for e in ev]
+    if any(not (e.get("odds") or e.get("startOdds") or {}).get("one") or not e.get("svenskaFolket") for e in ev):
+        raise SystemExit("Odds eller folkets streck saknas ännu för någon match.")
+    inv = np.array([[1 / float((e.get("odds") if k else e["startOdds"])[t].replace(",", ".")) for t in ["one", "x", "two"]]
+                    for e, k in zip(ev, källa)])
     folk = np.array([[float(e["svenskaFolket"][k]) for k in ["one", "x", "two"]] for e in ev])
 
     tidigare = u[u.Omgång < d["drawNumber"]].tail(4)
@@ -70,6 +73,7 @@ def main() -> None:
 
     # Backtestet: modellen överskattar träffar ~15 % på 10–12 rätt, 13 rätt kunde inte kontrolleras -> halvera
     försiktig = n_val[:, 1:4].sum(1) * 0.85 + n_val[:, 0] * 0.5
+    print(f"Odds: senaste för {sum(k is not None for k in källa)} av 13 matcher, startodds för resten.")
     print(f"Omgång {d['drawNumber']}, spelstopp {d['regCloseTime'][:16]}. "
           f"Pott 13 rätt ≈ {pott[13] / 1e6:.1f} Mkr{' (jackpott)' if pott[13] > 1.2 * andel[13] * N else ''}\n")
     print(f"{'Match':<28}{'odds 1/X/2':>16}{'folk 1/X/2':>14}   dina rader 1/X/2")
