@@ -56,6 +56,24 @@ def main() -> None:
     print(f"Utfall minus folket per enhet rörelse: {rest.params[1]:.2f} (p = {rest.pvalues[1]:.3f}); "
           "> 0 = folket reagerar för lite")
 
+    tidig, sen = (P["fredag"] - P["start (mån/tis)"]).ravel(), (stäng - P["fredag"].ravel())
+    fas = sm.OLS(folk - start, sm.add_constant(np.column_stack([tidig, sen]))).fit()
+    mom = sm.OLS(sen, sm.add_constant(tidig)).fit(cov_type="cluster", cov_kwds={"groups": grupper})
+    print(f"Folket följer tidiga nyheter (mån -> fre) till {fas.params[1]:.0%}, "
+          f"sena (fre -> avspark, t.ex. startelvor) till {fas.params[2]:.0%}")
+    print(f"Momentum: {mom.params[1]:.0%} av den tidiga rörelsen fortsätter efter fredag (p = {mom.pvalues[1]:.3f})")
+
+    print("\nPer säsong (log-loss, lägre = bättre; nyhetsvinst = start minus stängning):")
+    rader = []
+    for s, i in m.groupby("Säsong").indices.items():
+        ll = {n: -np.log(p[i][Y[i]]).mean() for n, p in P.items()}
+        r = (P["stängning (avspark)"][i] - P["start (mån/tis)"][i]).ravel()
+        f = sm.OLS((P["folket (lör 15:59)"][i] - P["start (mån/tis)"][i]).ravel(), sm.add_constant(r)).fit()
+        rader.append({"säsong": int(s), "matcher": len(i), "start": ll["start (mån/tis)"],
+                      "stängning": ll["stängning (avspark)"], "folk": ll["folket (lör 15:59)"],
+                      "nyhetsvinst": ll["start (mån/tis)"] - ll["stängning (avspark)"], "folket följer": f.params[1]})
+    print(pd.DataFrame(rader).round(4).to_string(index=False))
+
     L = pd.DataFrame({"rörelse": rörelse, "start": start, "stängning": stäng, "folk": folk, "faktiskt": y})
     print("\nPer oddsrörelse (- = laget/tecknet blev sämre under veckan, + = bättre):")
     print(L.groupby(pd.cut(L.rörelse, [-1, -.08, -.04, -.015, .015, .04, .08, 1]), observed=True)
