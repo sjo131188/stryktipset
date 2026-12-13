@@ -32,19 +32,21 @@ NAMN = {
 }
 
 
-def omgång(nr: int) -> dict | None:
-    fil = CACHE / f"{nr}.json"
+def omgång(nr: int, del_: str = "draw") -> dict | None:
+    """del_="draw": matcher och streck. del_="result": officiell rad och utdelning."""
+    fil = CACHE / (f"{nr}.json" if del_ == "draw" else f"{nr}_{del_}.json")
     if fil.exists():
         return json.loads(fil.read_text())
-    req = urllib.request.Request(API.format(nr), headers={"User-Agent": "Mozilla/5.0"})
+    url = API.format(nr) + ("" if del_ == "draw" else f"/{del_}")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
-            d = json.load(r).get("draw")
+            d = json.load(r).get(del_)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         raise
-    if d and d.get("drawState") == "Finalized":  # cacha bara färdiga omgångar
+    if d and (del_ == "result" or d.get("drawState") == "Finalized"):  # cacha bara färdiga omgångar
         fil.write_text(json.dumps(d))
     time.sleep(0.2)
     return d
@@ -64,25 +66,42 @@ def rader(d: dict) -> list[dict]:
             # Svensk lokal tid; en match efter midnatt brittisk tid får fel datum mot football-data (sällsynt)
             "Date": e["match"]["matchStart"][:10], "HomeTeam": lag["home"], "AwayTeam": lag["away"],
             "folk1": int(folk["one"]), "folkX": int(folk["x"]), "folk2": int(folk["two"]),
-            "Omgång": d["drawNumber"], "SvSLiga": e["match"]["league"]["name"],
+            "Omgång": d["drawNumber"], "Match": e["eventNumber"], "SvSLiga": e["match"]["league"]["name"],
         })
     return ut
 
 
+def utdelning(d: dict, res: dict) -> dict:
+    rad = {"Omgång": d["drawNumber"], "omsättning": float(res["currentNetSale"].replace(",", ".")),
+           "rad": "".join(e["outcome"] or "-" for e in sorted(res["events"], key=lambda e: e["eventNumber"]))}
+    for e in d["drawEvents"]:
+        f = e.get("svenskaFolket") or {}
+        rad.update({f"folk{t}_{e['eventNumber']}": int(f[k]) for t, k in [("1", "one"), ("X", "x"), ("2", "two")] if k in f})
+    for v in res["distribution"]:
+        k = v["name"].split()[0]  # "13 rätt" -> "13"
+        rad[f"u{k}"], rad[f"vinnare{k}"] = float(v["amount"].replace(",", ".")), v["winners"]
+    return rad
+
+
 def main() -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
-    alla, nr, miss = [], FÖRSTA, 0
+    alla, utd, nr, miss = [], [], FÖRSTA, 0
     while miss < 3:  # tre saknade nummer i rad = slut på omgångar
         d = omgång(nr)
         if d and d.get("drawEvents"):
             alla += rader(d)
+            res = omgång(nr, "result") if d.get("drawState") == "Finalized" else None
+            if res and not res.get("cancelled"):
+                utd.append(utdelning(d, res))
             miss = 0
         else:
             miss += 1
         nr += 1
     df = pd.DataFrame(alla)
     df.to_csv(DATA / "stryktipset.csv", index=False)
+    pd.DataFrame(utd).to_csv(DATA / "utdelning.csv", index=False)
     print(f"{df.Omgång.nunique()} omgångar, {len(df)} matcher -> data/stryktipset.csv")
+    print(f"{len(utd)} omgångar med utdelning -> data/utdelning.csv")
 
 
 if __name__ == "__main__":

@@ -10,3 +10,5 @@ python analys.py
 ```
 
 Folkets streck: `python hamta_stryktipset.py` hämtar alla Stryktipsomgångar sedan 2019 från Svenska Spels öppna API till `data/stryktipset.csv` (`Date,HomeTeam,AwayTeam,folk1,folkX,folk2,Omgång,SvSLiga`). Kör den före `analys.py` för att jämföra oddsens sannolikhet med folkets streck.
+
+Edge: `python backtest.py` räknar förväntat värde per rad från Svenska Spels startodds, folkets streck och utdelningen (sedan 2022), och jämför med faktiska träffar per vinstnivå. Tar ~10 min.
