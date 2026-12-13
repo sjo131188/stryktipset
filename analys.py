@@ -108,6 +108,30 @@ def koppla_stryktipset(df: pd.DataFrame) -> None:
     for t, p in [("1", "p1"), ("X", "pX"), ("2", "p2")]:
         m[f"värde{t}"] = m[p] - m[f"folk{t}"] / 100  # >0: folket understreckar
     m.to_csv(DATA / "stryktipset_kopplad.csv", index=False)
+    folkets_fel(m[m.FTR.notna()])
+
+
+def folkets_fel(m: pd.DataFrame) -> None:
+    """När överstreckar folket? En rad per tecken: folkets streck, oddsens sannolikhet, faktiskt utfall."""
+    utfall = m.FTR.map({"H": "1", "D": "X", "A": "2"})
+    L = pd.concat([pd.DataFrame({"tecken": t, "folk": m[f"folk{t}"] / 100, "odds": m[p],
+                                 "faktiskt": (utfall == t).astype(int), "formdiff": m.formdiff * (1 if t == "1" else -1)})
+                   for t, p in [("1", "p1"), ("X", "pX"), ("2", "p2")]], ignore_index=True)
+    brier = {k: ((L[k] - L.faktiskt) ** 2).mean() for k in ["folk", "odds"]}
+    print(f"\nBrier (lägre = bättre): folket {brier['folk']:.4f}, oddsen {brier['odds']:.4f}")
+
+    def tabell(grupp, rubrik, data=L):
+        print(f"\n{rubrik}")
+        print(data.groupby(grupp, observed=True)[["folk", "odds", "faktiskt"]]
+              .agg(["mean"]).droplevel(1, axis=1).assign(n=data.groupby(grupp, observed=True).size()).round(3))
+
+    tabell("tecken", "Per tecken:")
+    tabell(pd.cut(L.folk - L.odds, [-1, -.1, -.05, -.02, .02, .05, .1, 1]),
+           "Folkets streck minus oddsen (>0 = överstreckat). Följer utfallet folket eller oddsen?")
+    tabell(pd.cut(L.odds, [0, .15, .3, .45, .6, .75, 1]), "Per oddsens sannolikhet (favoritstyrka):")
+    lag = L[L.tecken != "X"]
+    tabell(pd.cut(lag.formdiff, [-3, -1, -.4, .4, 1, 3]),
+           "Per formskillnad för laget som streckas (eget lag minus motstånd, poäng/match):", lag)
 
 
 if __name__ == "__main__":

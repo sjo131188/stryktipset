@@ -7,6 +7,7 @@ Kör:  python hamta_stryktipset.py
 """
 import json
 import time
+from datetime import datetime, timedelta
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -51,9 +52,12 @@ def omgång(nr: int) -> dict | None:
 
 def rader(d: dict) -> list[dict]:
     ut = []
+    stopp = datetime.fromisoformat(d["regCloseTime"])
     for e in d["drawEvents"]:
         folk = e.get("svenskaFolket")
-        if e["cancelled"] or not folk:
+        # Uppskjuten match lottades i omgången; SvS visar det nya datumet, som annars kopplas till fel resultat
+        uppskjuten = datetime.fromisoformat(e["match"]["matchStart"]) - stopp > timedelta(days=4)
+        if e["cancelled"] or not folk or uppskjuten:
             continue
         lag = {p["type"]: NAMN.get(p["name"].strip(), p["name"].strip()) for p in e["match"]["participants"]}
         ut.append({
