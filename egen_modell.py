@@ -24,6 +24,7 @@ TRÄNING, VALIDERING = 2122, 2324  # sista säsong i respektive period
 HALVERING = [180, 365, 730]       # dagar tills en match väger hälften, provas på validering
 VARIABLER = {"inga": [], "form": ["form"], "form + flytt": ["form", "uppflyttad", "nedflyttad"]}
 RIDGE = 1.0                       # liten bestraffning på lagstyrkor (identifiering, lag med få matcher)
+ALFA = [1.0, 0.5, 0.25, 0.0]      # vikt på mål mot skott på mål i det modellen anpassas på (1 = bara mål)
 
 
 def läs() -> pd.DataFrame:
@@ -62,8 +63,11 @@ def läs() -> pd.DataFrame:
     return a
 
 
-def design(a: pd.DataFrame, lag: dict, variabler: list[str]) -> tuple[sp.csr_matrix, np.ndarray]:
-    """Två rader per match (hemmamål, bortamål). Kolumner: konstant, hemma, anfall[lag], försvar[lag], variabler."""
+def design(a: pd.DataFrame, lag: dict, variabler: list[str], alfa: float = 1.0,
+           k: float = 0.32) -> tuple[sp.csr_matrix, np.ndarray]:
+    """Två rader per match (hemma, borta). Kolumner: konstant, hemma, anfall[lag], försvar[lag], variabler.
+    Det som förklaras: alfa * mål + (1 - alfa) * k * skott på mål (k = mål per skott på mål).
+    Skott är stabilare än mål och säger mer om lagets verkliga styrka."""
     n, L = len(a), len(lag)
     hi, bi = a.HomeTeam.map(lag).values, a.AwayTeam.map(lag).values
     namn = {"form": ("form1", "form2"), "uppflyttad": ("upp1", "upp2"), "nedflyttad": ("ned1", "ned2")}
@@ -83,7 +87,9 @@ def design(a: pd.DataFrame, lag: dict, variabler: list[str]) -> tuple[sp.csr_mat
         lägg(r_b, np.full(n, 2 + 2 * L + j), x2 - x1)
     X = sp.csr_matrix((np.concatenate(val), (np.concatenate(rader), np.concatenate(kol))),
                       shape=(2 * n, 2 + 2 * L + len(variabler)))
-    return X, np.concatenate([a.FTHG.values, a.FTAG.values]).astype(float)
+    mål = np.concatenate([a.FTHG.values, a.FTAG.values]).astype(float)
+    skott = np.concatenate([a.HST.fillna(a.FTHG / k).values, a.AST.fillna(a.FTAG / k).values]).astype(float)
+    return X, alfa * mål + (1 - alfa) * k * skott
 
 
 def anpassa(X, y, w, L, start=None, iter_=25) -> tuple[np.ndarray, np.ndarray]:
@@ -111,10 +117,10 @@ def x12(g: np.ndarray) -> np.ndarray:
     return np.stack([np.tril(g, -1).sum((1, 2)), np.trace(g, axis1=1, axis2=2), np.triu(g, 1).sum((1, 2))], 1)
 
 
-def gå_framåt(a, från, halvering, variabler, nu, theta) -> np.ndarray:
+def gå_framåt(a, från, halvering, variabler, nu, theta, alfa=1.0, k=0.32) -> np.ndarray:
     """Förutsäg 1X2 för alla matcher från säsong `från`, vecka för vecka, med modell anpassad på tidigare matcher."""
     lag = {t: i for i, t in enumerate(sorted(set(a.HomeTeam) | set(a.AwayTeam)))}
-    X, y = design(a, lag, variabler)
+    X, y = design(a, lag, variabler, alfa, k)
     n = len(a)
     vecka = a.Date.dt.to_period("W-MON")
     P = np.full((n, 3), np.nan)
@@ -158,29 +164,36 @@ def main() -> None:
     lh, la = fd.förväntade_mål(a[tr])
     nu, theta = fd.kombinerad(lh, la, a.FTHG[tr].clip(upper=10).astype(int).values,
                               a.FTAG[tr].clip(upper=10).astype(int).values)
-    print(f"COM-Poisson från träningsperioden: nu {nu:.3f}, theta {theta:.3f}\n")
+    k = (a.FTHG[tr].sum() + a.FTAG[tr].sum()) / (a.HST[tr].sum() + a.AST[tr].sum())
+    print(f"Från träningsperioden: COM-Poisson nu {nu:.3f}, theta {theta:.3f}; {k:.3f} mål per skott på mål\n")
 
     # Validering: välj tidsviktning och variabler
     val = ((a.Säsong > TRÄNING) & (a.Säsong <= VALIDERING)).values
     print(f"Validering 22/23–23/24 ({val.sum()} matcher), log-loss 1X2 (lägre = bättre), oddsen {logloss(odds[val], y[val]).mean():.4f}:")
     bäst, prognos = None, {}
+    före_val = a[a.Säsong <= VALIDERING].reset_index(drop=True)
+    print(f"  {'':41}" + "".join(f"alfa {al:<5}" for al in ALFA) + "  (alfa = vikt på mål, resten skott på mål)")
     for hv in HALVERING:
         for vn, vs in VARIABLER.items():
-            P = gå_framåt(a[a.Säsong <= VALIDERING].reset_index(drop=True), TRÄNING + 101, hv, vs, nu, theta)[val[:(a.Säsong <= VALIDERING).sum()]]
-            ll = logloss(P, y[val]).mean()
-            print(f"  halvering {hv:>3} dagar, variabler {vn:13} {ll:.4f}")
-            prognos[(hv, vn)] = P
-            if bäst is None or ll < bäst[0]:
-                bäst = (ll, hv, vn)
-    _, hv, vn = bäst
-    w = minimize_scalar(lambda x: logloss(blanda(odds[val], prognos[(hv, vn)], x), y[val]).mean(),
+            rad = []
+            for al in ALFA:
+                P = gå_framåt(före_val, TRÄNING + 101, hv, vs, nu, theta, al, k)[val[:len(före_val)]]
+                ll = logloss(P, y[val]).mean()
+                rad.append(ll)
+                prognos[(hv, vn, al)] = P
+                if bäst is None or ll < bäst[0]:
+                    bäst = (ll, hv, vn, al)
+            print(f"  halvering {hv:>3} dagar, variabler {vn:13} " + "".join(f"{x:<11.4f}" for x in rad))
+    _, hv, vn, al = bäst
+    w = minimize_scalar(lambda x: logloss(blanda(odds[val], prognos[(hv, vn, al)], x), y[val]).mean(),
                         bounds=(-0.5, 1.5), method="bounded").x
-    print(f"Valt: halvering {hv} dagar, variabler '{vn}'. Blandningsvikt för modellen: {w:.2f} (0 = bara oddsen)\n")
+    print(f"Valt: halvering {hv} dagar, variabler '{vn}', alfa {al}. Blandningsvikt för modellen: {w:.2f} "
+          "(0 = bara oddsen)\n")
 
     # Koefficienter, anpassade på allt före testperioden
     före = a[a.Säsong <= VALIDERING].reset_index(drop=True)
     lag = {t: i for i, t in enumerate(sorted(set(a.HomeTeam) | set(a.AwayTeam)))}
-    X, yy = design(före, lag, VARIABLER[vn])
+    X, yy = design(före, lag, VARIABLER[vn], al, k)
     dagar = (före.Date.max() - före.Date).dt.days.values
     b, cov = anpassa(X, yy, np.concatenate([0.5 ** (dagar / hv)] * 2), len(lag))
     se = np.sqrt(np.diag(cov))
@@ -194,9 +207,10 @@ def main() -> None:
 
     # Test: körs en gång
     te = (a.Säsong > VALIDERING).values
-    P = gå_framåt(a, VALIDERING + 101, hv, VARIABLER[vn], nu, theta)[te]
+    P = gå_framåt(a, VALIDERING + 101, hv, VARIABLER[vn], nu, theta, al, k)[te]
+    P_mål = gå_framåt(a, VALIDERING + 101, hv, VARIABLER[vn], nu, theta, 1.0, k)[te]  # samma utan skott
     print(f"Test 24/25– ({te.sum()} matcher). Log-loss 1X2 och skillnad mot fredagsoddsen (± 2 standardfel):")
-    for nm, Q in [("fredagsodds", odds[te]), ("egen modell", P), (f"blandning (vikt {w:.2f})", blanda(odds[te], P, w)),
+    for nm, Q in [("fredagsodds", odds[te]), ("egen modell, bara mål", P_mål), (f"egen modell, alfa {al}", P), (f"blandning (vikt {w:.2f})", blanda(odds[te], P, w)),
                   ("stängningsodds", stäng[te])]:
         jämför(nm, odds[te], Q, y[te])
     print("\nPer liga (egen modell minus fredagsodds, negativt = modellen bättre):")
