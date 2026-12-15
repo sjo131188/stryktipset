@@ -20,3 +20,5 @@ Faktorer: `python faktorer.py` skattar en logistisk regression per tecken med fo
 Nyheter: `python nyheter.py` använder oddsrörelsen under veckan (startodds till stängningsodds) som mått på skador och andra nyheter, och visar om folket tar in dem.
 
 Fördelning: `python fordelning.py` jämför Poisson, negativ binomial, Dixon-Coles och Poisson med uppblåst kryss för matchresultaten, med förväntade mål från oddsen.
+
+Egen modell: `python egen_modell.py` anpassar lagstyrkor och egna variabler (Poisson-regression med tidsviktning, COM-Poisson för resultat), vecka för vecka utan framtidsläckage, och testar mot oddsen på 24/25 och framåt.
