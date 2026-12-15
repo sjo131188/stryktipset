@@ -13,7 +13,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 
 LIGOR = ["E0", "E1", "E2", "E3"]  # Premier League, Championship, League One, League Two
-SÄSONGER = ["1920", "2021", "2122", "2223", "2324", "2425", "2526", "2627"]
+SÄSONGER = ["1213", "1314", "1415", "1516", "1617", "1718", "1819", "1920", "2021", "2122", "2223", "2324", "2425", "2526", "2627"]
 FORM_N = 5
 DATA = Path(__file__).parent / "data"
 
@@ -32,6 +32,11 @@ def hämta() -> pd.DataFrame:
             delar.append(df)
     df = pd.concat(delar, ignore_index=True)
     df["Date"] = pd.to_datetime(df["Date"], dayfirst=True)
+    # Före 2019/20 hette snittodds BbAv*, och marknadssnitt vid stängning saknas: Pinnacles stängningsodds (PSC*)
+    for ny, gammal in [*[(f"Avg{t}", f"BbAv{t}") for t in "HDA"], ("Avg>2.5", "BbAv>2.5"), ("Avg<2.5", "BbAv<2.5"),
+                       *[(f"AvgC{t}", f"PSC{t}") for t in "HDA"]]:
+        if gammal in df:
+            df[ny] = df.get(ny, pd.Series(np.nan, index=df.index)).fillna(df[gammal])
     # Oddssnitt före match; faller tillbaka på Bet365 om snitt saknas
     for t in "HDA":
         df[f"O{t}"] = df.get(f"Avg{t}", pd.Series(np.nan, index=df.index)).fillna(df[f"B365{t}"])
