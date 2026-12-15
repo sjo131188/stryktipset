@@ -18,3 +18,5 @@ Nästa omgång: `python nasta_rad.py --budget 100 --bankrulle 10000` föreslår 
 Faktorer: `python faktorer.py` skattar en logistisk regression per tecken med folkets streck som utgångspunkt. Koefficienterna visar vilka parametrar folket felbedömer, och ett test på senare säsonger visar om de hjälper mot oddsen.
 
 Nyheter: `python nyheter.py` använder oddsrörelsen under veckan (startodds till stängningsodds) som mått på skador och andra nyheter, och visar om folket tar in dem.
+
+Fördelning: `python fordelning.py` jämför Poisson, negativ binomial, Dixon-Coles och Poisson med uppblåst kryss för matchresultaten, med förväntade mål från oddsen.
