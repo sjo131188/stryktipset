@@ -73,7 +73,8 @@ def main() -> None:
 
     # Backtestet: modellen överskattar träffar ~15 % på 10–12 rätt, 13 rätt kunde inte kontrolleras -> halvera
     försiktig = n_val[:, 1:4].sum(1) * 0.85 + n_val[:, 0] * 0.5
-    print(f"Odds: senaste för {sum(k is not None for k in källa)} av 13 matcher, startodds för resten.")
+    n_senaste = sum(k is not None for k in källa)
+    print(f"Odds: senaste för {n_senaste} av 13 matcher" + (", startodds för resten." if n_senaste < 13 else "."))
     print(f"Omgång {d['drawNumber']}, spelstopp {d['regCloseTime'][:16]}. "
           f"Pott 13 rätt ≈ {pott[13] / 1e6:.1f} Mkr{' (jackpott)' if pott[13] > 1.2 * andel[13] * N else ''}\n")
     print(f"{'Match':<28}{'odds 1/X/2':>16}{'folk 1/X/2':>14}   dina rader 1/X/2")
@@ -84,8 +85,10 @@ def main() -> None:
 
     print(f"\n{len(val)} rader à 1 kr. Förväntat värde per krona: modell {ev_val.mean():.2f}, "
           f"försiktigt {försiktig.mean():.2f} (vanlig folkrad ≈ 0,6).")
-    print(f"Varav 13 rätt: {n_val[:, 0].mean():.2f} kr. Chans att någon rad får 13 rätt: {n_val[:, 4].sum():.4%}, "
-          f"minst 10 rätt: {n_val[:, 4:].sum():.1%}")
+    # Summa över raderna = förväntat antal rader med träff (inte en sannolikhet; kan bli > 1)
+    e13, e10 = n_val[:, 4].sum(), n_val[:, 4:].sum()
+    print(f"Varav 13 rätt: {n_val[:, 0].mean():.2f} kr. Förväntat antal rader med 13 rätt: {e13:.4f} "
+          f"(ungefär en 13-rättare per {1 / e13:,.0f} omgångar), med minst 10 rätt: {e10:.1f}")
 
     f_rad = kelly(n_val[:, :4].mean(0) * försiktig.mean() / ev_val.mean(), n_val[:, 4:].mean(0))
     f_paket = f_rad * len(val) / 4  # kvarts-Kelly: modellen är osäker
