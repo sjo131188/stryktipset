@@ -99,9 +99,10 @@ def main() -> None:
     if försiktig.mean() < 1:
         print("Försiktigt EV < 1: ingen matematisk edge. Spela bara för nöjes skull, med pengar du kan förlora.")
 
+    # Svenska Spels format för egna rader: rubrikrad, sedan en enkelrad per rad (E + tecken för match 1–13)
     fil = bt.DATA / "nasta_rader.txt"
-    fil.write_text("\n".join("".join(bt.TECKEN[t] for t in r) for r in val) + "\n")
-    print(f"Rader sparade i {fil.relative_to(bt.DATA.parent)} (en rad per rad, matchordning 1–13).")
+    fil.write_text("Stryktipset\n" + "\n".join("E," + ",".join(bt.TECKEN[t] for t in r) for r in val) + "\n")
+    print(f"Rader sparade i {fil.relative_to(bt.DATA.parent)} (Svenska Spels format för egna rader, ladda upp under Stryktipset).")
 
 
 if __name__ == "__main__":
