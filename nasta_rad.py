@@ -44,7 +44,7 @@ def main() -> None:
 
     historik = bt.ladda()
     kal = bt.kalibrera(historik)
-    andel = {k: np.median([o["pott"][k] / o["N"] for o in historik if o["vinnare"][k]]) for k in bt.NIVÅER}
+    andel = {k: (np.median if k == 13 else np.mean)([o["pott"][k] / o["N"] for o in historik if o["vinnare"][k]]) for k in bt.NIVÅER}
     u = pd.read_csv(bt.DATA / "utdelning.csv")
 
     d = omgång(a.omgang) if a.omgang else öppen_omgång(int(u.Omgång.max()) + 1)
@@ -71,8 +71,9 @@ def main() -> None:
     topp = np.argsort(evs)[::-1][:a.budget]
     val, ev_val, n_val = rader[topp], evs[topp], nivå[topp]
 
-    # Backtestet: modellen överskattar träffar ~15 % på 10–12 rätt, 13 rätt kunde inte kontrolleras -> halvera
-    försiktig = n_val[:, 1:4].sum(1) * 0.85 + n_val[:, 0] * 0.5
+    # utvardering.py (framåt utan läckage): 10–11 rätt stämmer inom ~10 %; 12 och 13 rätt träffas för sällan
+    # för att kontrolleras (2 resp. ~0 väntade träffar på 200 omgångar) -> halvera dem
+    försiktig = n_val[:, 2:4].sum(1) + n_val[:, 0:2].sum(1) * 0.5
     n_senaste = sum(k is not None for k in källa)
     print(f"Odds: senaste för {n_senaste} av 13 matcher" + (", startodds för resten." if n_senaste < 13 else "."))
     print(f"Omgång {d['drawNumber']}, spelstopp {d['regCloseTime'][:16]}. "

@@ -53,13 +53,16 @@ def ladda() -> list[dict]:
 
 
 def kalibrera(omg: list[dict]) -> dict:
-    """log(faktiska vinnare) = a + b*log(modellens vinnare), per nivå. Folk spelar inte oberoende tecken."""
+    """log(faktiska vinnare) = a + b*log E + c*(log E)^2 per nivå, E = vinnare om folket spelade oberoende tecken.
+    Kvadraten behövs: ovanliga rader delas av fler än en rak linje säger (folkets system sprider sig),
+    med rak linje överskattades utdelningen för de mest ovanliga femtedelen med 6–25 %."""
     kal = {}
     for k in NIVÅER:
         E = np.array([o["N"] * pb(o["f"][np.arange(13), o["rad"]])[k] for o in omg])
         W = np.array([o["vinnare"][k] for o in omg])
         ok = W > 0
-        kal[k] = sm.OLS(np.log(W[ok]), sm.add_constant(np.log(E[ok]))).fit().params
+        x = np.log(E[ok])
+        kal[k] = (*sm.OLS(np.log(W[ok]), np.c_[np.ones_like(x), x, x ** 2]).fit().params, x.min())
     return kal
 
 
@@ -73,14 +76,17 @@ K = 13 - (OFFS > 0).sum(1)
 def ev(rader: np.ndarray, o: dict, kal: dict, pottandel: dict, bit: int = 50, per_nivå: bool = False) -> np.ndarray:
     """EV per rad (kr per 1 kr insats) för rader med form (n, 13). per_nivå: (n, 4) för 13/12/11/10 rätt
     plus (n, 4) med sannolikheten för varje nivå."""
-    a, b = np.array([kal[k][0] for k in K]), np.array([kal[k][1] for k in K])
+    a, b, c, xmin = (np.array([kal[k][j] for k in K]) for j in range(4))
     pott = np.array([o["pott"][k] if o["vinnare"][k] > 0 else pottandel[k] * o["N"] for k in K])
     ut = []
     for i in range(0, len(rader), bit):
         utfall = (rader[i:i + bit, None, :] + OFFS) % 3            # (n, 2627, 13)
         P = o["q"][np.arange(13), utfall].prod(-1)
         andra = o["N"] * np.take_along_axis(pb(o["f"][np.arange(13), utfall]), K[None, :, None], -1)[..., 0]
-        andra = np.exp(a) * np.maximum(andra, 1e-12) ** b
+        # shortcut: rader ovanligare än någon historisk rad får samma antal andra vinnare som den ovanligaste,
+        # kurvan vänder annars uppåt; försiktigt (för lågt EV för de mest extrema raderna)
+        x = np.maximum(np.log(np.maximum(andra, 1e-12)), xmin)
+        andra = np.exp(a + b * x + c * x ** 2)
         v = P * pott / (1 + andra)
         ut.append(np.concatenate([np.stack([x[:, K == k].sum(1) for k in NIVÅER], 1) for x in (v, P)], 1)
                   if per_nivå else v.sum(1))
@@ -98,7 +104,7 @@ def faktiskt(rad: np.ndarray, o: dict) -> float:
 def main() -> None:
     omg = ladda()
     kal = kalibrera(omg)
-    pottandel = {k: np.median([o["pott"][k] / o["N"] for o in omg if o["vinnare"][k]]) for k in NIVÅER}
+    pottandel = {k: (np.median if k == 13 else np.mean)([o["pott"][k] / o["N"] for o in omg if o["vinnare"][k]]) for k in NIVÅER}
     print(f"{len(omg)} omgångar med startodds. Återbetalning (pott/omsättning): {sum(pottandel.values()):.3f}\n")
 
     res = []

@@ -24,3 +24,5 @@ Fördelning: `python fordelning.py` jämför Poisson, negativ binomial, Dixon-Co
 Egen modell: `python egen_modell.py` anpassar lagstyrkor och egna variabler (Poisson-regression med tidsviktning, COM-Poisson för resultat), vecka för vecka utan framtidsläckage, och testar mot oddsen på 24/25 och framåt.
 
 Faktorer mot oddsen: `python mot_oddsen.py` (eller `AvgC` för stängningsodds) testar vilka faktorer oddsen underskattar, med oddsen som utgångspunkt.
+
+Utvärdering: `python utvardering.py` spelar strategin omgång för omgång utan framtidsläckage och jämför modellens förväntade värde med vad raderna faktiskt hade gett, per vinstnivå.
