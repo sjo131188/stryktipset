@@ -26,3 +26,5 @@ Egen modell: `python egen_modell.py` anpassar lagstyrkor och egna variabler (Poi
 Faktorer mot oddsen: `python mot_oddsen.py` (eller `AvgC` för stängningsodds) testar vilka faktorer oddsen underskattar, med oddsen som utgångspunkt.
 
 Utvärdering: `python utvardering.py` spelar strategin omgång för omgång utan framtidsläckage och jämför modellens förväntade värde med vad raderna faktiskt hade gett, per vinstnivå.
+
+Experttips: `python experter.py` rättar tipsmedoss tecken per match mot oddsen och skattar vilken vikt de ska få i en blandning (i praktiken ingen).
