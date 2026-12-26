@@ -28,3 +28,12 @@ Faktorer mot oddsen: `python mot_oddsen.py` (eller `AvgC` för stängningsodds) 
 Utvärdering: `python utvardering.py` spelar strategin omgång för omgång utan framtidsläckage och jämför modellens förväntade värde med vad raderna faktiskt hade gett, per vinstnivå.
 
 Experttips: `python experter.py` rättar tipsmedoss tecken per match mot oddsen och skattar vilken vikt de ska få i en blandning (i praktiken ingen).
+
+Spara streck och odds: `python spara_streck.py` lägger till en ögonblicksbild av öppna omgångar i `data/streck.csv` (de går inte att hämta i efterhand).
+
+Europatipset: `python hamta_europatipset.py` hämtar utdelningen till `data/europatipset.csv`. Används inte i modellen: att kalibrera på båda produkterna gjorde Stryktipsets vinnarprognos sämre.
+
+Utlovad jackpott: `python nasta_rad.py --jackpot 26` (miljoner kr). Skriptet hittar den inte själv.
+
+Med `--mellan` väljs de sannolikaste raderna som ändå har försiktigt förväntat värde minst 1. Oftare 13 rätt, mindre utdelning. Testat på 202 historiska omgångar (utan jackpott): raderna gav 0,21 kr per krona på 10–12 rätt mot modellens 0,73 (vanliga rader 0,52 mot 0,49) och träffade ungefär hälften så ofta som väntat. Avråds.
+`--mellan 50` ger hälften sådana rader och hälften med högst förväntat värde.
